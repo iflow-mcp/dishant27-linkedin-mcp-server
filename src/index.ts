@@ -11,8 +11,9 @@
  */
 
 import { config } from 'dotenv';
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import LinkedInAuth from './auth';
 import LinkedInClient from './client';
@@ -25,7 +26,7 @@ config();
  * Developed by Dishant Kumar to revolutionize LinkedIn data interactions
  */
 class LinkedInMcpServer {
-  private server: McpServer;
+  private server: Server;
   private linkedinClient: LinkedInClient;
   private auth: LinkedInAuth;
 
@@ -37,142 +38,142 @@ class LinkedInMcpServer {
     this.linkedinClient = new LinkedInClient(this.auth);
 
     // MCP server instantiation with custom branding
-    this.server = new McpServer({
+    this.server = new Server({
       name: "dishant-linkedin-mcp-server",
       version: "1.0.0"
     });
 
-    // Dynamic tool registration
-    this.registerTools();
+    // Register handlers
+    this.registerHandlers();
   }
 
   /**
-   * Register MCP tools for LinkedIn API interactions
-   * Implements tool definitions for various LinkedIn data operations
+   * Register MCP handlers for LinkedIn API interactions
    */
-  private registerTools() {
-    // Search People Tool
-    this.server.registerTool({
-      name: "search-people",
-      description: "Search for LinkedIn profiles based on various criteria",
-      parameters: z.object({
-        keywords: z.string().optional().describe("Keywords to search for in profiles"),
-        currentCompany: z.array(z.string()).optional().describe("Filter by current company"),
-        industries: z.array(z.string()).optional().describe("Filter by industries"),
-        location: z.string().optional().describe("Filter by location")
-      }),
-      handler: async (params) => {
-        console.error("🔍 Executing LinkedIn People Search");
-        try {
-          const results = await this.linkedinClient.searchPeople(params);
-          return results;
-        } catch (error) {
-          console.error("❌ LinkedIn People Search Failed", error);
-          throw error;
-        }
-      }
+  private registerHandlers() {
+    // List tools handler
+    this.server.setRequestHandler(ListToolsRequestSchema, async () => {
+      return {
+        tools: [
+          {
+            name: "search-people",
+            description: "Search for LinkedIn profiles based on various criteria",
+            inputSchema: z.object({
+              keywords: z.string().optional().describe("Keywords to search for in profiles"),
+              currentCompany: z.array(z.string()).optional().describe("Filter by current company"),
+              industries: z.array(z.string()).optional().describe("Filter by industries"),
+              location: z.string().optional().describe("Filter by location")
+            }).shape
+          },
+          {
+            name: "get-profile",
+            description: "Retrieve detailed LinkedIn profile information",
+            inputSchema: z.object({
+              publicId: z.string().optional().describe("Public ID of the LinkedIn profile"),
+              urnId: z.string().optional().describe("URN ID of the LinkedIn profile")
+            }).shape
+          },
+          {
+            name: "search-jobs",
+            description: "Search for LinkedIn job postings based on various criteria",
+            inputSchema: z.object({
+              keywords: z.string().optional().describe("Keywords to search for in job postings"),
+              companies: z.array(z.string()).optional().describe("Filter by companies"),
+              location: z.string().optional().describe("Filter by location"),
+              jobType: z.array(z.string()).optional().describe("Filter by job type (e.g., full-time, contract)")
+            }).shape
+          },
+          {
+            name: "send-message",
+            description: "Send a message to a LinkedIn connection",
+            inputSchema: z.object({
+              recipientUrn: z.string().describe("URN of the message recipient"),
+              messageBody: z.string().describe("Content of the message to send")
+            }).shape
+          },
+          {
+            name: "get-my-profile",
+            description: "Retrieve the current user's LinkedIn profile information",
+            inputSchema: z.object({}).shape
+          },
+          {
+            name: "get-network-stats",
+            description: "Retrieve network statistics for the current user",
+            inputSchema: z.object({}).shape
+          }
+        ]
+      };
     });
 
-    // Get Profile Tool
-    this.server.registerTool({
-      name: "get-profile",
-      description: "Retrieve detailed LinkedIn profile information",
-      parameters: z.object({
-        publicId: z.string().optional().describe("Public ID of the LinkedIn profile"),
-        urnId: z.string().optional().describe("URN ID of the LinkedIn profile")
-      }),
-      handler: async (params) => {
-        console.error("🔍 Retrieving LinkedIn Profile");
-        try {
-          const profile = await this.linkedinClient.getProfile(params);
-          return profile;
-        } catch (error) {
-          console.error("❌ LinkedIn Profile Retrieval Failed", error);
-          throw error;
+    // Call tool handler
+    this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+      const { name, arguments: args } = request.params;
+      
+      console.error(`🔍 Executing ${name}`);
+      
+      try {
+        switch (name) {
+          case "search-people":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.searchPeople(args || {}), null, 2)
+              }]
+            };
+            
+          case "get-profile":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.getProfile(args || {}), null, 2)
+              }]
+            };
+            
+          case "search-jobs":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.searchJobs(args || {}), null, 2)
+              }]
+            };
+            
+          case "send-message":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.sendMessage(args as any), null, 2)
+              }]
+            };
+            
+          case "get-my-profile":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.getMyProfile(), null, 2)
+              }]
+            };
+            
+          case "get-network-stats":
+            return {
+              content: [{
+                type: "text",
+                text: JSON.stringify(await this.linkedinClient.getNetworkStats(), null, 2)
+              }]
+            };
+            
+          default:
+            throw new Error(`Unknown tool: ${name}`);
         }
-      }
-    });
-
-    // Search Jobs Tool
-    this.server.registerTool({
-      name: "search-jobs",
-      description: "Search for LinkedIn job postings based on various criteria",
-      parameters: z.object({
-        keywords: z.string().optional().describe("Keywords to search for in job postings"),
-        companies: z.array(z.string()).optional().describe("Filter by companies"),
-        location: z.string().optional().describe("Filter by location"),
-        jobType: z.array(z.string()).optional().describe("Filter by job type (e.g., full-time, contract)")
-      }),
-      handler: async (params) => {
-        console.error("🔍 Executing LinkedIn Job Search");
-        try {
-          const jobs = await this.linkedinClient.searchJobs(params);
-          return jobs;
-        } catch (error) {
-          console.error("❌ LinkedIn Job Search Failed", error);
-          throw error;
-        }
-      }
-    });
-
-    // Send Message Tool
-    this.server.registerTool({
-      name: "send-message",
-      description: "Send a message to a LinkedIn connection",
-      parameters: z.object({
-        recipientUrn: z.string().describe("URN of the message recipient"),
-        messageBody: z.string().describe("Content of the message to send")
-      }),
-      handler: async (params) => {
-        console.error("📨 Sending LinkedIn Message");
-        try {
-          const result = await this.linkedinClient.sendMessage(params);
-          return result;
-        } catch (error) {
-          console.error("❌ LinkedIn Message Sending Failed", error);
-          throw error;
-        }
-      }
-    });
-
-    // Get My Profile Tool
-    this.server.registerTool({
-      name: "get-my-profile",
-      description: "Retrieve the current user's LinkedIn profile information",
-      parameters: z.object({}),
-      handler: async () => {
-        console.error("🔍 Retrieving Current User Profile");
-        try {
-          const profile = await this.linkedinClient.getMyProfile();
-          return profile;
-        } catch (error) {
-          console.error("❌ Current User Profile Retrieval Failed", error);
-          throw error;
-        }
-      }
-    });
-
-    // Get Network Statistics Tool
-    this.server.registerTool({
-      name: "get-network-stats",
-      description: "Retrieve network statistics for the current user",
-      parameters: z.object({}),
-      handler: async () => {
-        console.error("🔍 Retrieving Network Statistics");
-        try {
-          const stats = await this.linkedinClient.getNetworkStats();
-          return stats;
-        } catch (error) {
-          console.error("❌ Network Statistics Retrieval Failed", error);
-          throw error;
-        }
+      } catch (error) {
+        console.error(`❌ ${name} Failed`, error);
+        throw error;
       }
     });
   }
 
   // Add a unique method to showcase the creator's innovation
   private addCreatorSignature() {
-    console.log(`
+    console.error(`
     ╔══════════════════════════════════════════╗
     ║       LinkedInMCP by Dishant Kumar       ║
     ║   Revolutionizing Professional Network   ║
@@ -197,7 +198,7 @@ class LinkedInMcpServer {
 
 // Main execution with creator's personal mark
 async function main() {
-  console.log(`
+  console.error(`
   ╭─────────────────────────────────────────╮
   │ LinkedInMCP - Innovated by Dishant Kumar│
   ╰─────────────────────────────────────────╯

@@ -1,8 +1,11 @@
 {
-  "name": "linkedin-mcp-server",
+  "name": "@iflow-mcp/dishant27-linkedin-mcp-server",
   "version": "1.0.0",
   "description": "Model Context Protocol (MCP) server for LinkedIn API integration",
   "main": "dist/index.js",
+  "bin": {
+    "iflow-mcp_dishant27-linkedin-mcp-server": "./dist/index.js"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
